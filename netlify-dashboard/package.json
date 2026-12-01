@@ -1,0 +1,9 @@
+{
+  "name": "ai-mobile-agent-2-dashboard",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Netlify Web Dashboard & Serverless HTTPS API for AI Mobile Agent 2.0 Android Companion",
+  "scripts": {
+    "dev": "netlify dev"
+  }
+}

@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>AI Mobile Agent 2.0 — Command Dashboard</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="orb"></div>
+      <div>
+        <h1>AI Mobile Agent 2.0</h1>
+        <p>Android Companion Command Center • HTTPS Sync</p>
+      </div>
+    </div>
+    <div class="auth-bar">
+      <input id="syncToken" type="password" placeholder="AGENT_SYNC_TOKEN (kept in memory)" autocomplete="off" />
+      <button id="refreshBtn" class="btn-primary">Refresh Devices</button>
+    </div>
+  </header>
+
+  <main class="grid">
+    <section class="card">
+      <h2>Connected Android Devices</h2>
+      <p class="muted">Live telemetry, permissions matrix, and WorkManager tasks synced from your APK.</p>
+      <div id="devicesList" class="stack">
+        <div class="empty">Enter your Bearer token and click Refresh Devices.</div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Dispatch Remote Command</h2>
+      <p class="muted">Commands require explicit user confirmation on the Android phone before execution.</p>
+      <form id="commandForm" class="stack">
+        <label>Target Device ID
+          <input id="cmdDeviceId" type="text" value="all" required />
+        </label>
+        <label>Action Type
+          <select id="cmdActionType">
+            <option value="SPEAK">Speak Bilingual Reply (TTS)</option>
+            <option value="WHATSAPP">Draft WhatsApp (Confirm Required)</option>
+            <option value="CALL">Draft Phone Call (Confirm Required)</option>
+            <option value="INSTAGRAM">Draft Instagram Post (Confirm Required)</option>
+            <option value="LAUNCH_APP">Launch Android App</option>
+            <option value="TASK">Schedule WorkManager Task</option>
+          </select>
+        </label>
+        <label>Target (Contact / App / Task Title)
+          <input id="cmdTarget" type="text" placeholder="e.g., Rahul or WhatsApp" required />
+        </label>
+        <label>Message / Payload
+          <textarea id="cmdPayload" rows="3" placeholder="Namaste! Please check the dashboard update."></textarea>
+        </label>
+        <button type="submit" class="btn-primary">Queue Remote Command</button>
+        <div id="cmdStatus" class="status-line"></div>
+      </form>
+    </section>
+
+    <section class="card">
+      <h2>Gemini Web Assistant (HI + EN)</h2>
+      <p class="muted">Connected via Netlify Serverless HTTPS function (<code>/.netlify/functions/gemini-chat</code>).</p>
+      <form id="geminiForm" class="stack">
+        <textarea id="geminiPrompt" rows="3" placeholder="Ask in Hindi, Hinglish, or English..."></textarea>
+        <button type="submit" class="btn-secondary">Ask Gemini</button>
+      </form>
+      <pre id="geminiReply" class="output-box">Ready.</pre>
+    </section>
+  </main>
+
+  <script src="/app.js"></script>
+</body>
+</html>

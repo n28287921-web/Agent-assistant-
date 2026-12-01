@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">AI Mobile Agent 2.0</string>
+    <string name="accessibility_service_description">Enables user-approved UI automation, active screen context reading, and confirmed tap or navigation actions when triggered by AI Mobile Agent 2.0.</string>
+    <string name="notification_listener_description">Allows AI Mobile Agent 2.0 to read incoming notification previews for smart bilingual summaries and automation triggers with your approval.</string>
+    <string name="automation_channel_name">Automation Tasks</string>
+    <string name="automation_channel_desc">Notifications for scheduled background tasks and Netlify sync results.</string>
+</resources>

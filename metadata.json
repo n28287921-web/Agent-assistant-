@@ -1,0 +1,6 @@
+{
+  "name": "AI Mobile Agent 2.0",
+  "description": "Native Android companion app with bilingual Hindi/English voice assistant, Gemini AI, permission & accessibility dashboard, background task automation, and Netlify web dashboard sync.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
