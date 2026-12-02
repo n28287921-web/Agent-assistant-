@@ -10,11 +10,18 @@
 - Android SDK Platform 36 & Build-Tools
 - `app/google-services.json` (already provisioned for Firebase AI Logic + App Check)
 
-## 2. Build Debug APK (Command Line)
-From the project root:
+## 2. Build Debug APK (Standalone, No GitHub Actions Required)
+From the project root, materialize `debug.keystore` and run the included Gradle Wrapper:
 
 ```bash
-gradle :app:assembleDebug
+base64 -d debug.keystore.base64 > debug.keystore
+chmod +x gradlew
+./gradlew :app:assembleDebug
+```
+On Windows PowerShell:
+```powershell
+[IO.File]::WriteAllBytes("debug.keystore", [Convert]::FromBase64String((Get-Content debug.keystore.base64 -Raw)))
+.\gradlew.bat :app:assembleDebug
 ```
 Output APK:
 `app/build/outputs/apk/debug/app-debug.apk`
