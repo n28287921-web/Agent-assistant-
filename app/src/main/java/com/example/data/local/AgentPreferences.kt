@@ -23,7 +23,11 @@ data class AgentSettings(
     val ttsEnabled: Boolean = true,
     val whatsappPhoneNumberId: String = "",
     val instagramBusinessId: String = "",
-    val lastSyncTimestamp: Long = 0L
+    val lastSyncTimestamp: Long = 0L,
+    val githubRepo: String = "",
+    val githubToken: String = "",
+    val directApkUrl: String = "",
+    val targetPackageName: String = "com.nasim.aimobileagent"
 )
 
 class AgentPreferences(private val context: Context) {
@@ -37,6 +41,10 @@ class AgentPreferences(private val context: Context) {
         val WHATSAPP_PHONE_ID = stringPreferencesKey("whatsapp_phone_id")
         val INSTAGRAM_BUSINESS_ID = stringPreferencesKey("instagram_business_id")
         val LAST_SYNC_TS = longPreferencesKey("last_sync_ts")
+        val GITHUB_REPO = stringPreferencesKey("github_repo")
+        val GITHUB_TOKEN = stringPreferencesKey("github_token")
+        val DIRECT_APK_URL = stringPreferencesKey("direct_apk_url")
+        val TARGET_PACKAGE_NAME = stringPreferencesKey("target_package_name")
     }
 
     val settingsFlow: Flow<AgentSettings> = context.agentDataStore.data.map { prefs ->
@@ -48,7 +56,12 @@ class AgentPreferences(private val context: Context) {
             ttsEnabled = prefs[Keys.TTS_ENABLED] ?: true,
             whatsappPhoneNumberId = prefs[Keys.WHATSAPP_PHONE_ID].orEmpty(),
             instagramBusinessId = prefs[Keys.INSTAGRAM_BUSINESS_ID].orEmpty(),
-            lastSyncTimestamp = prefs[Keys.LAST_SYNC_TS] ?: 0L
+            lastSyncTimestamp = prefs[Keys.LAST_SYNC_TS] ?: 0L,
+            githubRepo = prefs[Keys.GITHUB_REPO].orEmpty(),
+            githubToken = prefs[Keys.GITHUB_TOKEN].orEmpty(),
+            directApkUrl = prefs[Keys.DIRECT_APK_URL].orEmpty(),
+            targetPackageName = prefs[Keys.TARGET_PACKAGE_NAME]?.ifBlank { "com.nasim.aimobileagent" }
+                ?: "com.nasim.aimobileagent"
         )
     }
 
@@ -89,5 +102,19 @@ class AgentPreferences(private val context: Context) {
 
     suspend fun updateLastSyncTimestamp(ts: Long) {
         context.agentDataStore.edit { it[Keys.LAST_SYNC_TS] = ts }
+    }
+
+    suspend fun updateInstallerConfig(
+        githubRepo: String,
+        githubToken: String,
+        directApkUrl: String,
+        targetPackageName: String
+    ) {
+        context.agentDataStore.edit { prefs ->
+            prefs[Keys.GITHUB_REPO] = githubRepo.trim().removePrefix("https://github.com/").trim('/')
+            prefs[Keys.GITHUB_TOKEN] = githubToken.trim()
+            prefs[Keys.DIRECT_APK_URL] = directApkUrl.trim()
+            prefs[Keys.TARGET_PACKAGE_NAME] = targetPackageName.trim().ifBlank { "com.nasim.aimobileagent" }
+        }
     }
 }

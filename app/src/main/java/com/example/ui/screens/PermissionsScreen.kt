@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -262,6 +263,18 @@ fun PermissionsScreen(
                 actionLabel = "Battery Settings",
                 tag = "perm_battery_button",
                 onAction = { PermissionInspector.openBatteryOptimizationSettings(context) }
+            )
+        }
+
+        item {
+            PermissionGuideCard(
+                icon = Icons.Filled.SystemUpdate,
+                title = "Install Unknown Apps (APK Installer)",
+                isEnabled = snapshot.canInstallPackages,
+                guidance = "Required on Android 8+ to launch the official Android Package Installer for downloaded APK updates.",
+                actionLabel = if (snapshot.canInstallPackages) "Manage" else "Allow Installer",
+                tag = "perm_install_unknown_button",
+                onAction = { PermissionInspector.openInstallUnknownAppsSettings(context) }
             )
         }
     }

@@ -12,10 +12,12 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Hub
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Hub
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Security
+import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -47,6 +49,7 @@ import androidx.navigation.compose.rememberNavController
 import com.example.ui.screens.AssistantScreen
 import com.example.ui.screens.AutomationScreen
 import com.example.ui.screens.DashboardConnectScreen
+import com.example.ui.screens.InstallerScreen
 import com.example.ui.screens.PermissionsScreen
 import com.example.ui.screens.SafetyConfirmationDialog
 
@@ -59,6 +62,7 @@ private data class AgentTab(
 
 private val agentTabs = listOf(
     AgentTab("agent", "Agent", Icons.Filled.AutoAwesome, Icons.Outlined.AutoAwesome),
+    AgentTab("installer", "Install", Icons.Filled.SystemUpdate, Icons.Outlined.SystemUpdate),
     AgentTab("automate", "Automate", Icons.Filled.Schedule, Icons.Outlined.Schedule),
     AgentTab("permissions", "Permissions", Icons.Filled.Security, Icons.Outlined.Security),
     AgentTab("connect", "Connect", Icons.Filled.Hub, Icons.Outlined.Hub)
@@ -66,7 +70,8 @@ private val agentTabs = listOf(
 
 @Composable
 fun AgentAppShell(
-    viewModel: AgentViewModel = viewModel()
+    viewModel: AgentViewModel = viewModel(),
+    installerViewModel: InstallerViewModel = viewModel()
 ) {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
@@ -76,12 +81,13 @@ fun AgentAppShell(
     val banner by viewModel.statusBanner.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
 
-    // Refresh permissions & system services whenever user returns from Android Settings
+    // Refresh permissions, system services, and APK installation verification on resume
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 viewModel.refreshSystemState()
+                installerViewModel.onResumeRefresh()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -132,7 +138,7 @@ fun AgentAppShell(
                                         contentDescription = tab.label
                                     )
                                 },
-                                label = { Text(tab.label) },
+                                label = { Text(tab.label, maxLines = 1) },
                                 modifier = Modifier.testTag("nav_tab_${tab.route}")
                             )
                         }
@@ -182,6 +188,7 @@ fun AgentAppShell(
                         .align(Alignment.CenterVertically)
                 ) {
                     composable("agent") { AssistantScreen(viewModel = viewModel) }
+                    composable("installer") { InstallerScreen(viewModel = installerViewModel) }
                     composable("automate") { AutomationScreen(viewModel = viewModel) }
                     composable("permissions") { PermissionsScreen(viewModel = viewModel) }
                     composable("connect") { DashboardConnectScreen(viewModel = viewModel) }

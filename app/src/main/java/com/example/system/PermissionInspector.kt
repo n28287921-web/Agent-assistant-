@@ -21,7 +21,8 @@ data class PermissionStatusSnapshot(
     val postNotificationsGranted: Boolean = true,
     val notificationListenerEnabled: Boolean = false,
     val accessibilityServiceEnabled: Boolean = false,
-    val batteryOptimizationIgnored: Boolean = false
+    val batteryOptimizationIgnored: Boolean = false,
+    val canInstallPackages: Boolean = true
 ) {
     val activeCount: Int
         get() = listOf(
@@ -32,10 +33,11 @@ data class PermissionStatusSnapshot(
             postNotificationsGranted,
             notificationListenerEnabled,
             accessibilityServiceEnabled,
-            batteryOptimizationIgnored
+            batteryOptimizationIgnored,
+            canInstallPackages
         ).count { it }
 
-    val totalCount: Int = 8
+    val totalCount: Int = 9
 
     fun toSummaryMap(): Map<String, Boolean> = mapOf(
         "microphone" to microphoneGranted,
@@ -45,7 +47,8 @@ data class PermissionStatusSnapshot(
         "post_notifications" to postNotificationsGranted,
         "notification_listener" to notificationListenerEnabled,
         "accessibility_service" to accessibilityServiceEnabled,
-        "battery_unrestricted" to batteryOptimizationIgnored
+        "battery_unrestricted" to batteryOptimizationIgnored,
+        "install_unknown_apps" to canInstallPackages
     )
 }
 
@@ -70,6 +73,12 @@ object PermissionInspector {
         val powerManager = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
         val batteryIgnored = powerManager?.isIgnoringBatteryOptimizations(context.packageName) ?: false
 
+        val canInstall = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            runCatching { context.packageManager.canRequestPackageInstalls() }.getOrDefault(false)
+        } else {
+            true
+        }
+
         return PermissionStatusSnapshot(
             microphoneGranted = hasPerm(Manifest.permission.RECORD_AUDIO),
             cameraGranted = hasPerm(Manifest.permission.CAMERA),
@@ -78,7 +87,8 @@ object PermissionInspector {
             postNotificationsGranted = postNotif,
             notificationListenerEnabled = notifListenerEnabled,
             accessibilityServiceEnabled = accessibilityEnabled,
-            batteryOptimizationIgnored = batteryIgnored
+            batteryOptimizationIgnored = batteryIgnored,
+            canInstallPackages = canInstall
         )
     }
 
@@ -117,6 +127,20 @@ object PermissionInspector {
     fun openBatteryOptimizationSettings(context: Context) {
         val intent = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(intent)
+    }
+
+    fun openInstallUnknownAppsSettings(context: Context) {
+        val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES).apply {
+                data = Uri.parse("package:${context.packageName}")
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+        } else {
+            Intent(Settings.ACTION_SECURITY_SETTINGS).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
         }
         context.startActivity(intent)
     }
