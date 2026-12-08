@@ -31,10 +31,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -42,16 +45,27 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.example.R
+import com.example.data.firebase.FirestoreAgentRepository
+import com.example.ui.auth.AuthManager
 import com.example.ui.screens.AssistantScreen
+import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.AutomationScreen
 import com.example.ui.screens.DashboardConnectScreen
 import com.example.ui.screens.InstallerScreen
 import com.example.ui.screens.PermissionsScreen
 import com.example.ui.screens.SafetyConfirmationDialog
+import com.google.firebase.Firebase
+import com.google.firebase.auth.FirebaseUser
+import com.google.firebase.auth.auth
+import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.launch
 
 private data class AgentTab(
     val route: String,
@@ -69,17 +83,92 @@ private val agentTabs = listOf(
 )
 
 @Composable
-fun AgentAppShell(
-    viewModel: AgentViewModel = viewModel(),
-    installerViewModel: InstallerViewModel = viewModel()
+fun AgentAppShell() {
+    val authUser by remember { AuthManager.authStateFlow() }
+        .collectAsStateWithLifecycle(initialValue = Firebase.auth.currentUser)
+
+    val user = authUser
+    if (user == null) {
+        AuthScreen()
+    } else {
+        key(user.uid) {
+            AuthenticatedAgentShell(user = user)
+        }
+    }
+}
+
+@Composable
+private fun AuthenticatedAgentShell(
+    user: FirebaseUser,
+    viewModel: AgentViewModel = viewModel(key = user.uid),
+    installerViewModel: InstallerViewModel = viewModel(key = user.uid)
 ) {
+    val context = LocalContext.current
+    val appContext = context.applicationContext
+    val scope = rememberCoroutineScope()
+
+    val cloudViewModel: CloudSyncViewModel = viewModel(
+        key = user.uid,
+        factory = viewModelFactory {
+            initializer {
+                val db = FirebaseFirestore.getInstance(
+                    appContext.getString(R.string.firestore_database_id)
+                )
+                CloudSyncViewModel(
+                    repository = FirestoreAgentRepository(db = db),
+                    currentUserId = user.uid
+                )
+            }
+        }
+    )
+
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route ?: "agent"
 
     val pendingAction by viewModel.pendingAction.collectAsStateWithLifecycle()
     val banner by viewModel.statusBanner.collectAsStateWithLifecycle()
+    val cloudNotice by cloudViewModel.syncNotice.collectAsStateWithLifecycle()
+    val cloudTasksState by cloudViewModel.cloudTasksState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
+
+    // Mirror local AgentViewModel events to user-scoped Firestore collections
+    LaunchedEffect(user.uid, viewModel, cloudViewModel) {
+        viewModel.cloudEvents.collect { event ->
+            when (event) {
+                is CloudMirrorEvent.LanguageChanged ->
+                    cloudViewModel.syncLanguagePreference(event.languageCode)
+                is CloudMirrorEvent.MessageAdded ->
+                    cloudViewModel.syncMessageAdded(
+                        role = event.role,
+                        text = event.text,
+                        languageCode = event.languageCode,
+                        actionTag = event.actionTag
+                    )
+                CloudMirrorEvent.MessagesCleared ->
+                    cloudViewModel.clearCloudMessages()
+                is CloudMirrorEvent.TaskUpserted ->
+                    cloudViewModel.syncTaskCreatedOrUpdated(
+                        localTaskId = event.localTaskId,
+                        title = event.title,
+                        actionType = event.actionType,
+                        payload = event.payload,
+                        scheduleType = event.scheduleType,
+                        status = event.status
+                    )
+                is CloudMirrorEvent.TaskStatusUpdated ->
+                    cloudViewModel.syncTaskStatus(
+                        localTaskId = event.localTaskId,
+                        status = event.status,
+                        resultSummary = event.resultSummary
+                    )
+                is CloudMirrorEvent.TaskDeleted ->
+                    cloudViewModel.syncTaskDeleted(event.localTaskId)
+                is CloudMirrorEvent.LogAdded ->
+                    cloudViewModel.syncLogAdded(event.category, event.summary, event.status)
+            }
+        }
+    }
 
     // Refresh permissions, system services, and APK installation verification on resume
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -99,6 +188,14 @@ fun AgentAppShell(
         if (!msg.isNullOrBlank()) {
             snackbarHostState.showSnackbar(msg)
             viewModel.dismissBanner()
+        }
+    }
+
+    LaunchedEffect(cloudNotice) {
+        val msg = cloudNotice
+        if (!msg.isNullOrBlank()) {
+            snackbarHostState.showSnackbar(msg)
+            cloudViewModel.dismissNotice()
         }
     }
 
@@ -189,9 +286,27 @@ fun AgentAppShell(
                 ) {
                     composable("agent") { AssistantScreen(viewModel = viewModel) }
                     composable("installer") { InstallerScreen(viewModel = installerViewModel) }
-                    composable("automate") { AutomationScreen(viewModel = viewModel) }
+                    composable("automate") {
+                        AutomationScreen(
+                            viewModel = viewModel,
+                            cloudTasksState = cloudTasksState
+                        )
+                    }
                     composable("permissions") { PermissionsScreen(viewModel = viewModel) }
-                    composable("connect") { DashboardConnectScreen(viewModel = viewModel) }
+                    composable("connect") {
+                        DashboardConnectScreen(
+                            viewModel = viewModel,
+                            cloudViewModel = cloudViewModel,
+                            userDisplayName = user.displayName.orEmpty(),
+                            userEmail = user.email.orEmpty(),
+                            userPhotoUrl = user.photoUrl?.toString(),
+                            onSignOut = {
+                                scope.launch {
+                                    AuthManager.signOut(context)
+                                }
+                            }
+                        )
+                    }
                 }
             }
         }

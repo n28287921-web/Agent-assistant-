@@ -47,8 +47,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.data.firebase.AgentCloudTask
 import com.example.data.local.AutomationTaskEntity
 import com.example.ui.AgentViewModel
+import com.example.ui.CloudUiState
 import com.example.ui.theme.AmberWarning
 import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.EmeraldActive
@@ -56,6 +58,7 @@ import com.example.ui.theme.EmeraldActive
 @Composable
 fun AutomationScreen(
     viewModel: AgentViewModel,
+    cloudTasksState: CloudUiState<List<AgentCloudTask>>? = null,
     modifier: Modifier = Modifier
 ) {
     val tasks by viewModel.tasks.collectAsStateWithLifecycle()
@@ -175,10 +178,29 @@ fun AutomationScreen(
 
         // Scheduled & Completed Tasks
         item {
-            Text(
-                text = "Automation Queue (${tasks.size})",
-                style = MaterialTheme.typography.titleLarge
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = "Automation Queue (${tasks.size})",
+                    style = MaterialTheme.typography.titleLarge
+                )
+                if (cloudTasksState is CloudUiState.Success) {
+                    Surface(
+                        color = EmeraldActive.copy(alpha = 0.16f),
+                        shape = RoundedCornerShape(50)
+                    ) {
+                        Text(
+                            text = "Cloud: ${cloudTasksState.data.size} synced",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = EmeraldActive,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+            }
         }
 
         if (tasks.isEmpty()) {

@@ -1,0 +1,189 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated Android companion user profile and voice assistant preferences.",
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID owning this profile"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "User display name from Google Sign-In"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "User email address"
+        },
+        "photoUrl": {
+          "type": "string",
+          "description": "Optional profile photo URL"
+        },
+        "preferredLanguage": {
+          "type": "string",
+          "enum": ["AUTO", "HI", "EN"],
+          "description": "Preferred bilingual assistant voice mode"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Profile creation timestamp"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Profile last updated timestamp"
+        }
+      },
+      "required": ["userId", "displayName", "email", "preferredLanguage", "createdAt", "updatedAt"]
+    },
+    "AgentCloudTask": {
+      "title": "AgentCloudTask",
+      "description": "Cloud-synced automation task owned by a signed-in user.",
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID"
+        },
+        "title": {
+          "type": "string",
+          "description": "Human-readable automation task title"
+        },
+        "actionType": {
+          "type": "string",
+          "enum": ["NETLIFY_SYNC", "NOTIFICATION_DIGEST", "REMINDER"],
+          "description": "Type of background automation"
+        },
+        "payload": {
+          "type": "string",
+          "description": "Optional task payload or note"
+        },
+        "scheduleType": {
+          "type": "string",
+          "enum": ["ONE_TIME", "PERIODIC_15M", "DAILY"],
+          "description": "Execution schedule mode"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["SCHEDULED", "RUNNING", "COMPLETED", "CANCELLED", "FAILED"],
+          "description": "Current task status"
+        },
+        "resultSummary": {
+          "type": "string",
+          "description": "Optional execution result summary"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Task creation timestamp"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Task last modified timestamp"
+        }
+      },
+      "required": ["userId", "title", "actionType", "payload", "scheduleType", "status", "createdAt", "updatedAt"]
+    },
+    "AgentCloudMessage": {
+      "title": "AgentCloudMessage",
+      "description": "Cloud-synced bilingual AI assistant conversation message.",
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID"
+        },
+        "role": {
+          "type": "string",
+          "enum": ["USER", "ASSISTANT"],
+          "description": "Message speaker role"
+        },
+        "text": {
+          "type": "string",
+          "description": "Message body text"
+        },
+        "languageCode": {
+          "type": "string",
+          "enum": ["AUTO", "HI", "EN"],
+          "description": "Detected or selected language mode"
+        },
+        "actionTag": {
+          "type": "string",
+          "description": "Optional intent or channel tag"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Message creation timestamp"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Message update timestamp"
+        }
+      },
+      "required": ["userId", "role", "text", "languageCode", "createdAt", "updatedAt"]
+    },
+    "AgentCloudLog": {
+      "title": "AgentCloudLog",
+      "description": "Audit log entry synced for user transparency across safety gates and actions.",
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID"
+        },
+        "category": {
+          "type": "string",
+          "description": "Action category such as WHATSAPP, CALL, WORKER, NETLIFY, AUTH"
+        },
+        "summary": {
+          "type": "string",
+          "description": "Audit log description"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["SUCCESS", "CONFIRMED", "CANCELLED", "ERROR", "INFO"],
+          "description": "Action outcome status"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Audit log timestamp"
+        }
+      },
+      "required": ["userId", "category", "summary", "status", "createdAt"]
+    }
+  },
+  "firestore": [
+    {
+      "path": "/users/{userId}",
+      "entity": "UserProfile",
+      "description": "Authenticated user profile document strictly isolated to its owner UID."
+    },
+    {
+      "path": "/users/{userId}/tasks/{taskId}",
+      "entity": "AgentCloudTask",
+      "description": "User-owned cloud-synced automation tasks."
+    },
+    {
+      "path": "/users/{userId}/messages/{messageId}",
+      "entity": "AgentCloudMessage",
+      "description": "User-owned cloud-synced bilingual Gemini conversation history."
+    },
+    {
+      "path": "/users/{userId}/logs/{logId}",
+      "entity": "AgentCloudLog",
+      "description": "User-owned cloud-synced action and safety-gate audit logs."
+    }
+  ]
+}

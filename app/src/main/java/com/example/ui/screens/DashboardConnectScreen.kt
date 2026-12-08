@@ -12,13 +12,17 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Hub
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Message
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Button
@@ -39,11 +43,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil.compose.AsyncImage
 import com.example.ui.AgentViewModel
+import com.example.ui.CloudSyncViewModel
+import com.example.ui.CloudUiState
+import com.example.ui.theme.AmberWarning
 import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.EmeraldActive
 import java.text.SimpleDateFormat
@@ -53,12 +63,22 @@ import java.util.Locale
 @Composable
 fun DashboardConnectScreen(
     viewModel: AgentViewModel,
+    cloudViewModel: CloudSyncViewModel? = null,
+    userDisplayName: String = "",
+    userEmail: String = "",
+    userPhotoUrl: String? = null,
+    onSignOut: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val remoteCommands by viewModel.remoteCommands.collectAsStateWithLifecycle()
     val logs by viewModel.logs.collectAsStateWithLifecycle()
     val isSyncing by viewModel.isSyncing.collectAsStateWithLifecycle()
+
+    val cloudProfileState = cloudViewModel?.profileState?.collectAsStateWithLifecycle()?.value
+    val cloudTasksState = cloudViewModel?.cloudTasksState?.collectAsStateWithLifecycle()?.value
+    val cloudMessagesState = cloudViewModel?.cloudMessagesState?.collectAsStateWithLifecycle()?.value
+    val cloudLogsState = cloudViewModel?.cloudLogsState?.collectAsStateWithLifecycle()?.value
 
     var netlifyUrl by remember(settings.netlifyBaseUrl) { mutableStateOf(settings.netlifyBaseUrl) }
     var bearerToken by remember(settings.netlifyBearerToken) { mutableStateOf(settings.netlifyBearerToken) }
@@ -81,6 +101,125 @@ fun DashboardConnectScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp),
         modifier = modifier.fillMaxSize()
     ) {
+        // Google Account & Firebase Firestore Sync Card
+        if (cloudViewModel != null) {
+            item {
+                val profile = (cloudProfileState as? CloudUiState.Success)?.data
+                val taskCount = (cloudTasksState as? CloudUiState.Success)?.data?.size
+                val msgCount = (cloudMessagesState as? CloudUiState.Success)?.data?.size
+                val logCount = (cloudLogsState as? CloudUiState.Success)?.data?.size
+                val syncError = (cloudProfileState as? CloudUiState.Error)?.message
+                    ?: (cloudTasksState as? CloudUiState.Error)?.message
+                    ?: (cloudMessagesState as? CloudUiState.Error)?.message
+
+                Card(
+                    shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                if (!userPhotoUrl.isNullOrBlank()) {
+                                    AsyncImage(
+                                        model = userPhotoUrl,
+                                        contentDescription = "Google account avatar",
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier
+                                            .size(44.dp)
+                                            .clip(CircleShape)
+                                    )
+                                } else {
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = ElectricCyan.copy(alpha = 0.16f),
+                                        modifier = Modifier.size(44.dp)
+                                    ) {
+                                        Icon(
+                                            Icons.Filled.Person,
+                                            contentDescription = "Signed-in account",
+                                            tint = ElectricCyan,
+                                            modifier = Modifier.padding(10.dp)
+                                        )
+                                    }
+                                }
+                                Spacer(Modifier.width(12.dp))
+                                Column {
+                                    Text(
+                                        text = profile?.displayName?.ifBlank { userDisplayName }
+                                            ?: userDisplayName.ifBlank { "Google Account" },
+                                        style = MaterialTheme.typography.titleMedium
+                                    )
+                                    Text(
+                                        text = profile?.email?.ifBlank { userEmail } ?: userEmail,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                            Surface(
+                                color = (if (syncError == null) EmeraldActive else AmberWarning).copy(alpha = 0.18f),
+                                shape = RoundedCornerShape(50)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Filled.CloudDone,
+                                        contentDescription = null,
+                                        tint = if (syncError == null) EmeraldActive else AmberWarning,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(
+                                        text = if (syncError == null) "FIRESTORE ON" else "SYNC ISSUE",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (syncError == null) EmeraldActive else AmberWarning
+                                    )
+                                }
+                            }
+                        }
+
+                        Text(
+                            text = "Cloud Sync: ${taskCount ?: "…"} tasks • ${msgCount ?: "…"} messages • ${logCount ?: "…"} logs",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = ElectricCyan
+                        )
+
+                        if (!syncError.isNullOrBlank()) {
+                            Text(
+                                text = syncError,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
+
+                        OutlinedButton(
+                            onClick = onSignOut,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("sign_out_button")
+                        ) {
+                            Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text("Sign Out")
+                        }
+                    }
+                }
+            }
+        }
+
         // Netlify HTTPS Connection Card
         item {
             Card(

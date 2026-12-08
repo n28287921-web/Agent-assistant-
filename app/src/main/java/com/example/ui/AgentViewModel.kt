@@ -44,9 +44,12 @@ import com.example.worker.AutomationTaskWorker
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -55,6 +58,36 @@ import java.util.UUID
 import java.util.concurrent.TimeUnit
 
 private const val TAG = "AgentViewModel"
+
+sealed interface CloudMirrorEvent {
+    data class LanguageChanged(val languageCode: String) : CloudMirrorEvent
+    data class MessageAdded(
+        val role: String,
+        val text: String,
+        val languageCode: String,
+        val actionTag: String? = null
+    ) : CloudMirrorEvent
+    data object MessagesCleared : CloudMirrorEvent
+    data class TaskUpserted(
+        val localTaskId: Long,
+        val title: String,
+        val actionType: String,
+        val payload: String,
+        val scheduleType: String,
+        val status: String
+    ) : CloudMirrorEvent
+    data class TaskStatusUpdated(
+        val localTaskId: Long,
+        val status: String,
+        val resultSummary: String? = null
+    ) : CloudMirrorEvent
+    data class TaskDeleted(val localTaskId: Long) : CloudMirrorEvent
+    data class LogAdded(
+        val category: String,
+        val summary: String,
+        val status: String
+    ) : CloudMirrorEvent
+}
 
 sealed interface AgentUiState {
     data object Idle : AgentUiState
@@ -102,6 +135,9 @@ class AgentViewModel(application: Application) : AndroidViewModel(application) {
     private val _isSyncing = MutableStateFlow(false)
     val isSyncing: StateFlow<Boolean> = _isSyncing.asStateFlow()
 
+    private val _cloudEvents = MutableSharedFlow<CloudMirrorEvent>(extraBufferCapacity = 64)
+    val cloudEvents: SharedFlow<CloudMirrorEvent> = _cloudEvents.asSharedFlow()
+
     val settings: StateFlow<AgentSettings> = prefs.settingsFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), AgentSettings())
 
@@ -145,6 +181,7 @@ class AgentViewModel(application: Application) : AndroidViewModel(application) {
     fun setVoiceLanguageMode(mode: String) {
         viewModelScope.launch {
             prefs.updateVoiceLanguage(mode)
+            _cloudEvents.tryEmit(CloudMirrorEvent.LanguageChanged(mode))
             _statusBanner.value = when (mode) {
                 "HI" -> "Voice set to Hindi (Female)"
                 "EN" -> "Voice set to English (Female)"
@@ -198,6 +235,7 @@ class AgentViewModel(application: Application) : AndroidViewModel(application) {
             val langMode = settings.value.voiceLanguageMode
             val userText = question.ifBlank { "Analyze attached photo and draft caption" }
             dao.insertMessage(ChatMessageEntity(role = "USER", text = userText, languageCode = langMode))
+            _cloudEvents.tryEmit(CloudMirrorEvent.MessageAdded("USER", userText, langMode))
             _uiState.value = AgentUiState.Processing
             try {
                 val reply = gemini.analyzeImage(bmp, question, langMode)
@@ -209,6 +247,7 @@ class AgentViewModel(application: Application) : AndroidViewModel(application) {
                         actionTag = "VISION"
                     )
                 )
+                _cloudEvents.tryEmit(CloudMirrorEvent.MessageAdded("ASSISTANT", reply, langMode, "VISION"))
                 _uiState.value = AgentUiState.Idle
                 if (settings.value.ttsEnabled) voiceManager.speak(reply, langMode)
             } catch (e: CancellationException) {
@@ -228,13 +267,17 @@ class AgentViewModel(application: Application) : AndroidViewModel(application) {
 
         viewModelScope.launch {
             val currentSettings = settings.value
+            val actionTag = if (fromVoice) "VOICE" else null
             dao.insertMessage(
                 ChatMessageEntity(
                     role = "USER",
                     text = prompt,
                     languageCode = currentSettings.voiceLanguageMode,
-                    actionTag = if (fromVoice) "VOICE" else null
+                    actionTag = actionTag
                 )
+            )
+            _cloudEvents.tryEmit(
+                CloudMirrorEvent.MessageAdded("USER", prompt, currentSettings.voiceLanguageMode, actionTag)
             )
 
             // If an image is attached and user didn't explicitly ask to share, run multimodal Vision Q&A
@@ -275,6 +318,14 @@ class AgentViewModel(application: Application) : AndroidViewModel(application) {
 
                 dao.insertMessage(
                     ChatMessageEntity(
+                        role = "ASSISTANT",
+                        text = finalReply,
+                        languageCode = plan.detectedLanguage,
+                        actionTag = plan.intentType.name
+                    )
+                )
+                _cloudEvents.tryEmit(
+                    CloudMirrorEvent.MessageAdded(
                         role = "ASSISTANT",
                         text = finalReply,
                         languageCode = plan.detectedLanguage,
@@ -605,6 +656,9 @@ class AgentViewModel(application: Application) : AndroidViewModel(application) {
                         actionTag = "NOTIF_DIGEST"
                     )
                 )
+                _cloudEvents.tryEmit(
+                    CloudMirrorEvent.MessageAdded("ASSISTANT", summary, lang, "NOTIF_DIGEST")
+                )
                 _uiState.value = AgentUiState.Idle
                 if (settings.value.ttsEnabled) voiceManager.speak(summary, lang)
             } catch (e: CancellationException) {
@@ -672,6 +726,9 @@ class AgentViewModel(application: Application) : AndroidViewModel(application) {
             }
 
             dao.updateTaskWorkId(id, workId)
+            _cloudEvents.tryEmit(
+                CloudMirrorEvent.TaskUpserted(id, title, actionType, payload, scheduleType, "SCHEDULED")
+            )
             logEvent("WORKER", "Scheduled task: $title ($scheduleType)", "SUCCESS")
             _statusBanner.value = "Scheduled \"$title\" via WorkManager."
         }
@@ -683,12 +740,18 @@ class AgentViewModel(application: Application) : AndroidViewModel(application) {
                 runCatching { workManager.cancelWorkById(UUID.fromString(task.workRequestId)) }
             }
             dao.updateTaskStatus(task.id, "CANCELLED", System.currentTimeMillis(), "Cancelled by user")
+            _cloudEvents.tryEmit(
+                CloudMirrorEvent.TaskStatusUpdated(task.id, "CANCELLED", "Cancelled by user")
+            )
             logEvent("WORKER", "Cancelled task: ${task.title}", "CANCELLED")
         }
     }
 
     fun deleteAutomationTask(id: Long) {
-        viewModelScope.launch { dao.deleteTask(id) }
+        viewModelScope.launch {
+            dao.deleteTask(id)
+            _cloudEvents.tryEmit(CloudMirrorEvent.TaskDeleted(id))
+        }
     }
 
     fun saveNetlifyConfig(baseUrl: String, bearerToken: String) {
@@ -806,7 +869,10 @@ class AgentViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun clearChatHistory() {
-        viewModelScope.launch { dao.clearMessages() }
+        viewModelScope.launch {
+            dao.clearMessages()
+            _cloudEvents.tryEmit(CloudMirrorEvent.MessagesCleared)
+        }
     }
 
     fun clearNotifications() {
@@ -815,6 +881,7 @@ class AgentViewModel(application: Application) : AndroidViewModel(application) {
 
     private suspend fun logEvent(category: String, summary: String, status: String) {
         dao.insertLog(ActivityLogEntity(category = category, summary = summary, status = status))
+        _cloudEvents.tryEmit(CloudMirrorEvent.LogAdded(category, summary, status))
     }
 
     private fun decodeScaledBitmap(uri: Uri): Bitmap {

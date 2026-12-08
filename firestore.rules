@@ -1,0 +1,173 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global deny-all catch-all rule
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string
+        && id.size() >= 1
+        && id.size() <= 128
+        && !id.matches('.*(/|\\.\\.).*');
+    }
+
+    function isValidLanguage(lang) {
+      return lang in ['AUTO', 'HI', 'EN'];
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    function isValidUserProfile(userId, data) {
+      return data.keys().hasAll([
+          'userId', 'displayName', 'email', 'preferredLanguage', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'displayName', 'email', 'photoUrl', 'preferredLanguage', 'createdAt', 'updatedAt'
+        ])
+        && data.userId is string && data.userId == userId
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
+        && (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 500))
+        && data.preferredLanguage is string && isValidLanguage(data.preferredLanguage)
+        && data.createdAt is timestamp && data.createdAt <= request.time
+        && data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidTask(userId, data) {
+      return data.keys().hasAll([
+          'userId', 'title', 'actionType', 'payload', 'scheduleType', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'title', 'actionType', 'payload', 'scheduleType', 'status', 'resultSummary', 'createdAt', 'updatedAt'
+        ])
+        && data.userId is string && data.userId == userId
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
+        && data.actionType is string && data.actionType in ['NETLIFY_SYNC', 'NOTIFICATION_DIGEST', 'REMINDER']
+        && data.payload is string && data.payload.size() <= 1000
+        && data.scheduleType is string && data.scheduleType in ['ONE_TIME', 'PERIODIC_15M', 'DAILY']
+        && data.status is string && data.status in ['SCHEDULED', 'RUNNING', 'COMPLETED', 'CANCELLED', 'FAILED']
+        && (!('resultSummary' in data) || (data.resultSummary is string && data.resultSummary.size() <= 500))
+        && data.createdAt is timestamp && data.createdAt <= request.time
+        && data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidMessage(userId, data) {
+      return data.keys().hasAll([
+          'userId', 'role', 'text', 'languageCode', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'role', 'text', 'languageCode', 'actionTag', 'createdAt', 'updatedAt'
+        ])
+        && data.userId is string && data.userId == userId
+        && data.role is string && data.role in ['USER', 'ASSISTANT']
+        && data.text is string && data.text.size() >= 1 && data.text.size() <= 4000
+        && data.languageCode is string && isValidLanguage(data.languageCode)
+        && (!('actionTag' in data) || (data.actionTag is string && data.actionTag.size() <= 60))
+        && data.createdAt is timestamp && data.createdAt <= request.time
+        && data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidLog(userId, data) {
+      return data.keys().hasAll([
+          'userId', 'category', 'summary', 'status', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'category', 'summary', 'status', 'createdAt'
+        ])
+        && data.userId is string && data.userId == userId
+        && data.category is string && data.category.size() >= 1 && data.category.size() <= 50
+        && data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 500
+        && data.status is string && data.status in ['SUCCESS', 'CONFIRMED', 'CANCELLED', 'ERROR', 'INFO']
+        && data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    match /users/{userId} {
+      allow get, delete: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+      allow create: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(userId, incoming());
+      allow update: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(userId, incoming())
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName', 'email', 'photoUrl', 'preferredLanguage', 'updatedAt'
+        ]);
+
+      match /tasks/{taskId} {
+        allow get, list, delete: if isOwner(userId) && isValidId(userId);
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(taskId)
+          && isValidTask(userId, incoming());
+        allow update: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(taskId)
+          && isValidTask(userId, incoming())
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'payload', 'scheduleType', 'status', 'resultSummary', 'updatedAt'
+          ]);
+      }
+
+      match /messages/{messageId} {
+        allow get, list, delete: if isOwner(userId) && isValidId(userId);
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(messageId)
+          && isValidMessage(userId, incoming());
+        allow update: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(messageId)
+          && isValidMessage(userId, incoming())
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'text', 'actionTag', 'updatedAt'
+          ]);
+      }
+
+      match /logs/{logId} {
+        allow get, list, delete: if isOwner(userId) && isValidId(userId);
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(logId)
+          && isValidLog(userId, incoming());
+        allow update: if false;
+      }
+    }
+  }
+}
