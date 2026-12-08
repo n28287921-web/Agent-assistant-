@@ -7,8 +7,8 @@ import com.example.system.PermissionInspector
 import com.example.updater.GitHubCICDClient
 import com.example.updater.InstalledAppStatus
 import com.example.updater.RemoteApkRelease
-import com.example.updater.compareSemVer
 import com.example.updater.isRemoteNewer
+import com.example.updater.compareSemVer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -18,7 +18,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
+// Robolectric's CI SDK image is stable on API 35; app compilation still targets API 36.
+@Config(sdk = [35])
 class ExampleRobolectricTest {
 
     @Test
