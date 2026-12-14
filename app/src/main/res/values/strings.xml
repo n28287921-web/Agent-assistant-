@@ -4,4 +4,6 @@
     <string name="notification_listener_description">Allows AI Mobile Agent 2.0 to read incoming notification previews for smart bilingual summaries and automation triggers with your approval.</string>
     <string name="automation_channel_name">Automation Tasks</string>
     <string name="automation_channel_desc">Notifications for scheduled background tasks and Netlify sync results.</string>
+    <!-- Temporary build-safe value; replace with Firebase OAuth Web client ID to enable Google sign-in. -->
+    <string name="default_web_client_id" translatable="false">MISSING_WEB_CLIENT_ID.apps.googleusercontent.com</string>
 </resources>
